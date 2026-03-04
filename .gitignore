@@ -1,0 +1,15 @@
+node_modules
+.pnpm-store
+.env
+.env.*
+!.env.example
+.next
+dist
+coverage
+.expo
+apps/mobile/.expo
+apps/mobile/android
+apps/mobile/ios
+*.log
+.DS_Store
+backups/*.sql.gz

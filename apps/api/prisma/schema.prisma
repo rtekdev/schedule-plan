@@ -1,0 +1,397 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CategoryType {
+  EXPENSE
+  INCOME
+}
+
+enum EntryStatus {
+  ACTUAL
+  PLANNED
+}
+
+enum RecurringFrequency {
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum WishlistStatus {
+  ACTIVE
+  BOUGHT
+  CANCELLED
+}
+
+enum WishlistPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum OnboardingStep {
+  WELCOME
+  ACCOUNT_SETUP
+  QUICK_SETUP
+  HOW_IT_WORKS
+  DONE
+}
+
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum GoalPeriodType {
+  WEEK
+  MONTH
+}
+
+enum ChallengeType {
+  SAVINGS
+  CATEGORY_CAP
+  CONSISTENCY
+}
+
+enum ChallengePeriod {
+  WEEK
+  MONTH
+}
+
+enum ChallengeStatus {
+  ACTIVE
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+enum GamificationEventType {
+  PERIOD_WIN
+  PERIOD_LOSS
+  CHALLENGE_COMPLETE
+  BADGE_UNLOCK
+  LEVEL_UP
+}
+
+enum LeagueTier {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+enum AuthMethod {
+  PASSWORD
+  GOOGLE
+  BOTH
+}
+
+enum IdentityProvider {
+  GOOGLE
+}
+
+model User {
+  id                  Int                  @id @default(autoincrement())
+  email               String               @unique
+  emailNormalized     String               @unique
+  passwordHash        String?
+  nickname            String
+  nicknameNormalized  String               @unique
+  authMethod          AuthMethod
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  sessions            UserSession[]
+  identities          UserIdentity[]
+  userSettings        UserSettings?
+  goalSettings        GoalSettings?
+  gamificationProfile GamificationProfile?
+  challengeInstances  ChallengeInstance[]
+  gamificationEvents  GamificationEvent[]
+  badgeUnlocks        BadgeUnlock[]
+  categories          Category[]
+  entries             Entry[]
+  recurringRules      RecurringRule[]
+  budgetMonths        BudgetMonth[]
+  budgetLimits        BudgetLimit[]
+  wishlistItems       WishlistItem[]
+  scenarios           Scenario[]
+  scenarioItems       ScenarioItem[]
+}
+
+model UserSession {
+  id               Int      @id @default(autoincrement())
+  userId           Int
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model UserIdentity {
+  id             Int              @id @default(autoincrement())
+  userId         Int
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       IdentityProvider
+  providerUserId String
+  email          String?
+  createdAt      DateTime         @default(now())
+
+  @@unique([provider, providerUserId])
+}
+
+model PendingOAuthSignup {
+  id             Int              @id @default(autoincrement())
+  provider       IdentityProvider
+  providerUserId String
+  email          String
+  expiresAt      DateTime
+  nonce          String
+  createdAt      DateTime         @default(now())
+
+  @@index([expiresAt])
+  @@index([provider, providerUserId])
+}
+
+model UserSettings {
+  id                    Int             @id @default(autoincrement())
+  userId                Int             @unique
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locale                String          @default("pl-PL")
+  currency              String          @default("PLN")
+  onboardingCompletedAt DateTime?
+  onboardingStep        OnboardingStep?
+  themePreference       ThemePreference?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+}
+
+model GoalSettings {
+  id                 Int      @id @default(autoincrement())
+  userId             Int      @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weeklyTargetCents  Int?
+  monthlyTargetCents Int?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model GamificationProfile {
+  id                Int        @id @default(autoincrement())
+  userId            Int        @unique
+  user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weeklyBricks      Int        @default(0)
+  monthlyBricks     Int        @default(0)
+  totalBricks       Int        @default(0)
+  leagueTier        LeagueTier @default(BRONZE)
+  leagueRiskPeriods Int        @default(0)
+  totalXp           Int        @default(0)
+  level             Int        @default(1)
+  bestWeeklyBricks  Int        @default(0)
+  bestMonthlyBricks Int        @default(0)
+  bestTotalBricks   Int        @default(0)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+}
+
+model ChallengeInstance {
+  id            Int             @id @default(autoincrement())
+  userId        Int             @default(1)
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  periodType    ChallengePeriod
+  periodKey     String
+  challengeType ChallengeType
+  title         String
+  description   String
+  targetValue   Int
+  actualValue   Int             @default(0)
+  status        ChallengeStatus @default(ACTIVE)
+  xpReward      Int
+  brickReward   Int
+  metaJson      Json?
+  createdAt     DateTime        @default(now())
+  evaluatedAt   DateTime?
+  claimedAt     DateTime?
+
+  @@index([userId, periodType, periodKey])
+  @@index([userId, status, periodType])
+}
+
+model GamificationEvent {
+  id          Int                   @id @default(autoincrement())
+  userId      Int                   @default(1)
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType   GamificationEventType
+  periodType  ChallengePeriod?
+  periodKey   String?
+  deltaBricks Int                   @default(0)
+  deltaXp     Int                   @default(0)
+  payloadJson Json?
+  createdAt   DateTime              @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, periodType, periodKey])
+}
+
+model BadgeUnlock {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @default(1)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeCode   String
+  title       String
+  description String
+  unlockedAt  DateTime @default(now())
+
+  @@unique([userId, badgeCode])
+}
+
+model Category {
+  id            Int          @id @default(autoincrement())
+  userId        Int          @default(1)
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  type          CategoryType
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  entries       Entry[]
+  rules         RecurringRule[]
+  limits        BudgetLimit[]
+  wishlistItems WishlistItem[]
+
+  @@unique([userId, name, type], name: "name_type")
+  @@index([userId, type])
+}
+
+model Entry {
+  id              Int            @id @default(autoincrement())
+  userId          Int            @default(1)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId      Int
+  category        Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  type            CategoryType
+  status          EntryStatus    @default(ACTUAL)
+  amountCents     Int
+  date            DateTime
+  note            String?
+  recurringRuleId Int?
+  recurringRule   RecurringRule? @relation(fields: [recurringRuleId], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([userId, date, type])
+  @@index([userId, categoryId, date])
+}
+
+model RecurringRule {
+  id               Int               @id @default(autoincrement())
+  userId           Int               @default(1)
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  categoryId       Int
+  category         Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  type             CategoryType
+  amountCents      Int
+  frequency        RecurringFrequency
+  nextRunDate      DateTime
+  note             String?
+  needsReview      Boolean           @default(false)
+  lastRejectedAt   DateTime?
+  lastDecisionNote String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  entries          Entry[]
+
+  @@index([userId, nextRunDate])
+}
+
+model BudgetMonth {
+  id        Int          @id @default(autoincrement())
+  userId    Int          @default(1)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year      Int
+  month     Int
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  limits    BudgetLimit[]
+
+  @@unique([userId, year, month], name: "year_month")
+  @@index([userId, year, month])
+}
+
+model BudgetLimit {
+  id            Int         @id @default(autoincrement())
+  userId        Int         @default(1)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  budgetMonthId Int
+  budgetMonth   BudgetMonth @relation(fields: [budgetMonthId], references: [id], onDelete: Cascade)
+  categoryId    Int
+  category      Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  limitCents    Int
+
+  @@unique([userId, budgetMonthId, categoryId])
+  @@index([userId, budgetMonthId])
+}
+
+model WishlistItem {
+  id          Int              @id @default(autoincrement())
+  userId      Int              @default(1)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  amountCents Int
+  savedCents  Int              @default(0)
+  priority    WishlistPriority @default(MEDIUM)
+  status      WishlistStatus   @default(ACTIVE)
+  categoryId  Int?
+  category    Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  targetDate  DateTime?
+  imageUrl    String?
+  note        String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([userId, status, targetDate])
+  @@index([userId, categoryId])
+}
+
+model Scenario {
+  id        Int            @id @default(autoincrement())
+  userId    Int            @default(1)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  yearMonth String
+  notes     String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  items     ScenarioItem[]
+
+  @@index([userId, yearMonth])
+}
+
+model ScenarioItem {
+  id         Int          @id @default(autoincrement())
+  userId     Int          @default(1)
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scenarioId Int
+  scenario   Scenario     @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name       String
+  type       CategoryType
+  amountCents Int
+  note       String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([userId, scenarioId])
+}
